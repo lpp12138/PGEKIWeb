@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PGEKI Web Configurator</title>
-    <link inline rel="stylesheet" href="./style.css?v=1.0.7">
+    <link inline rel="stylesheet" href="./style.css?v=1.0.8">
 </head>
 <body>
     <div id="sidebar" class="collapsed">
@@ -42,7 +42,10 @@
                 data-i18n-title="sidebar.loadConfigTitle">
             <h3 data-i18n="sidebar.community">社区</h3>
             <a class="sidebar-action discord-link" href="https://discord.gg/WpZNgRXNks"
-                target="_blank" rel="noopener noreferrer" data-i18n="sidebar.discord">💬 加入 Discord</a>
+                target="_blank" rel="noopener noreferrer">
+                <img class="discord-icon" src="./assets/icons/discord.svg" width="20" height="20" alt="" aria-hidden="true">
+                <span data-i18n="sidebar.discord">加入 Discord</span>
+            </a>
         </div>
     </div>
     <div id="sidebar-toggle">
@@ -437,6 +440,6 @@
         </div>
     </div>
 
-    <script inline src="./script.js?v=1.0.7"></script>
+    <script inline src="./script.js?v=1.0.8"></script>
 </body>
 </html>

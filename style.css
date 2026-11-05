@@ -238,8 +238,16 @@ body.light-mode .sidebar-content h3 {
     transition: background-color 0.2s ease;
 }
 
-.discord-link {
+.sidebar-content .discord-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     background-color: #5865f2;
+}
+
+.discord-icon {
+    flex-shrink: 0;
 }
 
 .discord-link:hover,
