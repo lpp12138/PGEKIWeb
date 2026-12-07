@@ -619,6 +619,16 @@ document.addEventListener('DOMContentLoaded', () => {
             sensorFeatureReportId: 0x00,
         },
         {
+            vendorId: 0x2341,
+            productId: 0x8036,
+            usagePage: 0xffc0,
+            usage: 0x0c00,
+            mode: USB_MODES.RAW_IO,
+            outputReportId: 0x00,
+            inputReportId: 0x00,
+            sensorFeatureReportId: 0x00,
+        },
+        {
             vendorId: 0x0ca3,
             productId: 0x0021,
             usagePage: 0x01,
