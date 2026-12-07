@@ -33,8 +33,10 @@ document.addEventListener('DOMContentLoaded', () => {
             'sidebar.discord': '加入 Discord',
             'header.firmwareVersion': '固件 v{version}',
             'header.firmwareVersionTitle': '控制器当前运行的固件版本',
+            'header.gen1Badge': '一代（仅反馈）',
             'header.connect': '点我连接设备喵',
             'header.write': '点我写入配置 ✅',
+            'header.connectedMonitorOnly': '已连接（仅反馈）',
             'connection.title': '选择连接方式',
             'connection.bluetooth': '蓝牙',
             'connection.usb': 'USB',
@@ -122,6 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'firmware.downloading': '正在下载仓库固件 v{version}…',
             'firmware.verifying': '正在校验仓库固件 v{version}…',
             'firmware.connectFirst': '请先点击右上角连接设备，再开始USB更新。',
+            'firmware.gen1Unsupported': '一代不支持通过网页更新固件。',
             'firmware.preparing': '正在准备设备OTA分区…',
             'firmware.transferring': '正在传输固件… {percent}%',
             'firmware.finalVerifying': '正在校验固件，请勿断电…',
@@ -171,6 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'alert.deviceNotConnected': '设备还没连接呢~ 请先连接设备哦！(＞д＜)',
             'alert.writingProfile': '正在写入配置文件... 请稍候哦~ ( V.v)V',
             'alert.unsupportedDevice': '当前连接的设备型号不受支持。',
+            'alert.monitorOnlyUnsupported': '一代仅支持按键和摇杆反馈展示，不支持写入配置或其他功能。',
             'alert.modeRestart': '配置已写入，设备将切换USB模式并重启。请等待设备重新出现后再次连接。',
             'alert.profileWritten': '配置文件 {profile} 已成功写入！🎉',
             'alert.profileWriteFailed': '配置文件写入失败了喵...〒▽〒\n重启浏览器试试~',
@@ -219,8 +223,10 @@ document.addEventListener('DOMContentLoaded', () => {
             'sidebar.discord': 'Join Discord',
             'header.firmwareVersion': 'Firmware v{version}',
             'header.firmwareVersionTitle': 'Firmware version currently running on the controller',
+            'header.gen1Badge': 'Gen 1 (monitor only)',
             'header.connect': 'Connect device',
             'header.write': 'Write configuration ✅',
+            'header.connectedMonitorOnly': 'Connected (monitor only)',
             'connection.title': 'Choose a connection',
             'connection.bluetooth': 'Bluetooth',
             'connection.usb': 'USB',
@@ -308,6 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'firmware.downloading': 'Downloading repository firmware v{version}…',
             'firmware.verifying': 'Verifying repository firmware v{version}…',
             'firmware.connectFirst': 'Connect the device in the upper-right before starting a USB update.',
+            'firmware.gen1Unsupported': 'Gen 1 does not support firmware updates from the web app.',
             'firmware.preparing': 'Preparing the device OTA partition…',
             'firmware.transferring': 'Transferring firmware… {percent}%',
             'firmware.finalVerifying': 'Verifying firmware. Do not disconnect power…',
@@ -357,6 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'alert.deviceNotConnected': 'Connect the device first.',
             'alert.writingProfile': 'Writing configuration… Please wait.',
             'alert.unsupportedDevice': 'The connected device model is not supported.',
+            'alert.monitorOnlyUnsupported': 'Gen 1 only supports button and lever feedback display. Configuration writing and other features are not supported.',
             'alert.modeRestart': 'Configuration written. The device will switch USB modes and restart. Reconnect after it appears again.',
             'alert.profileWritten': 'Configuration slot {profile} was written successfully! 🎉',
             'alert.profileWriteFailed': 'Could not write the configuration.\nTry restarting the browser.',
@@ -617,6 +625,11 @@ document.addEventListener('DOMContentLoaded', () => {
             outputReportId: 0x00,
             inputReportId: 0x00,
             sensorFeatureReportId: 0x00,
+            leverEncoding: 'rawInt16',
+            supportsConfiguration: true,
+            supportsSensorTelemetry: true,
+            supportsActionControl: true,
+            supportsFirmwareUpdate: true,
         },
         {
             vendorId: 0x2341,
@@ -626,7 +639,12 @@ document.addEventListener('DOMContentLoaded', () => {
             mode: USB_MODES.RAW_IO,
             outputReportId: 0x00,
             inputReportId: 0x00,
-            sensorFeatureReportId: 0x00,
+            sensorFeatureReportId: null,
+            leverEncoding: 'adc10',
+            supportsConfiguration: false,
+            supportsSensorTelemetry: false,
+            supportsActionControl: false,
+            supportsFirmwareUpdate: false,
         },
         {
             vendorId: 0x0ca3,
@@ -637,6 +655,11 @@ document.addEventListener('DOMContentLoaded', () => {
             outputReportId: 0x10,
             inputReportId: 0x01,
             sensorFeatureReportId: 0x11,
+            leverEncoding: 'io4Uint16',
+            supportsConfiguration: true,
+            supportsSensorTelemetry: true,
+            supportsActionControl: true,
+            supportsFirmwareUpdate: true,
         },
     ]);
     const BLE_SERVICE_UUID = '7ad37e00-7c67-4f4f-8a33-31e2b7d5a001';
@@ -700,6 +723,30 @@ document.addEventListener('DOMContentLoaded', () => {
     connectHidBtn.disabled = !('hid' in navigator);
     connectBleBtn.disabled = !('bluetooth' in navigator);
 
+    function currentHidDeviceDefinition() {
+        return connectionTransport === 'hid' && hidDevice && hidDevice.opened
+            ? findDeviceDefinition(hidDevice)
+            : null;
+    }
+
+    function isMonitorOnlyController() {
+        const deviceDefinition = currentHidDeviceDefinition();
+        return Boolean(deviceDefinition && !deviceDefinition.supportsConfiguration);
+    }
+
+    function controllerSupportsActionControl() {
+        if (connectionTransport === 'ble') {
+            return Boolean(bleDevice && bleDevice.gatt.connected);
+        }
+        const deviceDefinition = currentHidDeviceDefinition();
+        return Boolean(deviceDefinition && deviceDefinition.supportsActionControl);
+    }
+
+    function controllerSupportsFirmwareUpdate() {
+        const deviceDefinition = currentHidDeviceDefinition();
+        return Boolean(deviceDefinition && deviceDefinition.supportsFirmwareUpdate);
+    }
+
     function controllerConnected() {
         return connectionTransport === 'hid'
             ? Boolean(hidDevice && hidDevice.opened)
@@ -713,6 +760,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const deviceDefinition = hidDevice ? findDeviceDefinition(hidDevice) : null;
             if (!hidDevice || !hidDevice.opened || !deviceDefinition) {
                 throw new Error(translate('error.deviceDisconnected'));
+            }
+            if (!deviceDefinition.supportsConfiguration) {
+                throw new Error(translate('alert.monitorOnlyUnsupported'));
             }
             await hidDevice.sendReport(deviceDefinition.outputReportId, report);
             return;
@@ -1083,6 +1133,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderFirmwareVersion(version) {
+        if (isMonitorOnlyController()) {
+            setLocalizedText(firmwareVersion, 'header.gen1Badge');
+            return;
+        }
         setLocalizedText(firmwareVersion, 'header.firmwareVersion', {
             version: version || '--',
         });
@@ -1214,7 +1268,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function sendActionCommand(operation, slot = selectedActionSlot(),
         flags = 0) {
-        if (!controllerConnected()) {
+        if (!controllerSupportsActionControl()) {
             actionCommandErrorKey = 'action.communicationFailed';
             renderActionStatus(currentActionStatus);
             return;
@@ -1320,7 +1374,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!hidDevice || !hidDevice.opened || otaUploadActive ||
             sensorSensitivityWriteInProgress) return;
         const deviceDefinition = findDeviceDefinition(hidDevice);
-        if (!deviceDefinition) return;
+        if (!deviceDefinition || !deviceDefinition.supportsSensorTelemetry) return;
 
         const left = Math.max(SENSOR_SENSITIVITY_MINIMUM,
             Math.min(SENSOR_SENSITIVITY_MAXIMUM,
@@ -1485,7 +1539,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const deviceDefinition = findDeviceDefinition(hidDevice);
-        if (!deviceDefinition || typeof hidDevice.receiveFeatureReport !== 'function') {
+        if (!deviceDefinition || !deviceDefinition.supportsSensorTelemetry ||
+            deviceDefinition.sensorFeatureReportId === null ||
+            typeof hidDevice.receiveFeatureReport !== 'function') {
             sensorTelemetrySupported = false;
             for (const sideName of ['left', 'right']) {
                 setSensitivityStatus(sideName, 'sensor.unsupported', 'error');
@@ -1553,11 +1609,13 @@ document.addEventListener('DOMContentLoaded', () => {
         bleFirmwareVersion = null;
         bleCapabilities = 0;
         bleExtendedWriteAvailable = null;
+        document.body.classList.remove('monitor-only-controller');
         mainContent.classList.remove('controller-connected');
         stopSensorTelemetry();
         renderFirmwareVersion(null);
         updateButtonStates(Array(10).fill(false));
         setConnectButtonState(false);
+        setOtaControlsBusy(false);
     }
 
     async function handleHidConnect() {
@@ -1591,18 +1649,36 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             connectedUsbMode = deviceDefinition.mode;
             connectionTransport = 'hid';
-            setSelectedUsbMode(connectedUsbMode);
-            mainContent.classList.add('controller-connected');
+            const monitorOnly = !deviceDefinition.supportsConfiguration;
+            document.body.classList.toggle('monitor-only-controller', monitorOnly);
+            if (deviceDefinition.supportsConfiguration) {
+                setSelectedUsbMode(connectedUsbMode);
+            }
+            mainContent.classList.toggle('controller-connected',
+                deviceDefinition.supportsActionControl);
+            if (monitorOnly) {
+                sidebar.classList.add('collapsed');
+                document.body.classList.add('sidebar-collapsed');
+                hideModal();
+                firmwareUpdateModal.style.display = 'none';
+                keycodeListModal.style.display = 'none';
+            }
             
             // Update button to show connected state
             setConnectButtonState(true);
+            setOtaControlsBusy(otaUploadActive);
+            renderFirmwareVersion(null);
 
             //console.log('Connected to HID device:', hidDevice);
             //console.log('设备集合(Collections):', hidDevice.collections, '喵~ 这是调试的关键信息哦！');
             
             // Start listening for input reports from the device
             hidDevice.addEventListener("inputreport", handleInputReport);
-            startSensorTelemetry();
+            if (deviceDefinition.supportsSensorTelemetry) {
+                startSensorTelemetry();
+            } else {
+                stopSensorTelemetry();
+            }
             //console.log('现在开始监听设备按键回报了喵~');
             
             // Listen for the device to be disconnected
@@ -1701,10 +1777,12 @@ document.addEventListener('DOMContentLoaded', () => {
             await bleStateCharacteristic.startNotifications();
 
             connectionTransport = 'ble';
+            document.body.classList.remove('monitor-only-controller');
             mainContent.classList.remove('sensor-monitoring');
             mainContent.classList.add('controller-connected');
             resetSensorMonitor();
             setConnectButtonState(true);
+            setOtaControlsBusy(otaUploadActive);
             handleBleState(await bleStateCharacteristic.readValue());
         } catch (error) {
             if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
@@ -1732,7 +1810,8 @@ document.addEventListener('DOMContentLoaded', () => {
      */
     function setConnectButtonState(isConnected) {
         if (isConnected) {
-            setLocalizedText(connectBtn, 'header.write');
+            setLocalizedText(connectBtn,
+                isMonitorOnlyController() ? 'header.connectedMonitorOnly' : 'header.write');
             connectBtn.style.backgroundColor = '#27ae60'; // Green
         } else {
             setLocalizedText(connectBtn, 'header.connect');
@@ -1799,16 +1878,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const deviceDefinition = findDeviceDefinition(device);
         if (!deviceDefinition || reportId !== deviceDefinition.inputReportId) return;
 
-        const otaStatus = decodeWebOtaStatus(data);
-        if (otaStatus) {
-            handleWebOtaStatus(otaStatus);
-            return;
+        if (deviceDefinition.supportsFirmwareUpdate) {
+            const otaStatus = decodeWebOtaStatus(data);
+            if (otaStatus) {
+                handleWebOtaStatus(otaStatus);
+                return;
+            }
         }
 
         const buttonStates = deviceDefinition.mode === USB_MODES.IO4
             ? decodeIo4ButtonStates(data)
             : decodeRawButtonStates(data);
-        renderLeverPosition(decodeLeverPosition(data, deviceDefinition.mode));
+        renderLeverPosition(decodeLeverPosition(data, deviceDefinition));
         if (!buttonStates) return;
         updateButtonStates(buttonStates);
     }
@@ -1887,6 +1968,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const deviceDefinition = hidDevice ? findDeviceDefinition(hidDevice) : null;
         if (!hidDevice || !hidDevice.opened || !deviceDefinition) {
             throw new Error(translate('firmware.error.disconnected'));
+        }
+        if (!deviceDefinition.supportsFirmwareUpdate) {
+            throw new Error(translate('firmware.gen1Unsupported'));
         }
 
         let lastError = null;
@@ -2136,7 +2220,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function abortWebOta() {
         if (!hidDevice || !hidDevice.opened) return;
         const deviceDefinition = findDeviceDefinition(hidDevice);
-        if (!deviceDefinition) return;
+        if (!deviceDefinition || !deviceDefinition.supportsFirmwareUpdate) return;
         const report = createWebOtaReport(WEB_OTA_COMMANDS.ABORT);
         try {
             await hidDevice.sendReport(deviceDefinition.outputReportId, report);
@@ -2149,7 +2233,7 @@ document.addEventListener('DOMContentLoaded', () => {
         otaUploadActive = isBusy;
         firmwareReleaseSelect.disabled = isBusy || !firmwareCatalogEntries.length;
         firmwareFileInput.disabled = isBusy;
-        firmwareUploadBtn.disabled = isBusy;
+        firmwareUploadBtn.disabled = isBusy || isMonitorOnlyController();
         firmwareUpdateCloseBtn.style.visibility = isBusy ? 'hidden' : 'visible';
         refreshSensitivityControls();
         refreshActionControls();
@@ -2158,6 +2242,10 @@ document.addEventListener('DOMContentLoaded', () => {
     async function handleFirmwareUpload() {
         if (!hidDevice || !hidDevice.opened) {
             setLocalizedText(firmwareUpdateStatus, 'firmware.connectFirst');
+            return;
+        }
+        if (!controllerSupportsFirmwareUpdate()) {
+            setLocalizedText(firmwareUpdateStatus, 'firmware.gen1Unsupported');
             return;
         }
         setOtaControlsBusy(true);
@@ -2240,11 +2328,21 @@ document.addEventListener('DOMContentLoaded', () => {
         ];
     }
 
-    function decodeLeverPosition(data, usbMode) {
-        if (usbMode === USB_MODES.IO4) {
+    function decodeLeverPosition(data, deviceOrMode) {
+        const leverEncoding = typeof deviceOrMode === 'object' && deviceOrMode !== null
+            ? deviceOrMode.leverEncoding
+            : deviceOrMode === USB_MODES.IO4
+                ? 'io4Uint16'
+                : 'rawInt16';
+        if (leverEncoding === 'io4Uint16') {
             if (data.byteLength < 2) return null;
             const adc = data.getUint16(0, true);
             return Math.max(-1, Math.min(1, (32767 - adc) / 32767));
+        }
+        if (leverEncoding === 'adc10') {
+            if (data.byteLength < 12) return null;
+            const adc = Math.min(1023, data.getUint16(10, true));
+            return Math.max(-1, Math.min(1, (adc - 511.5) / 511.5));
         }
         if (data.byteLength < 12) return null;
         return Math.max(-1, Math.min(1, data.getInt16(10, true) / 16383));
@@ -2386,6 +2484,10 @@ document.addEventListener('DOMContentLoaded', () => {
     async function handleUploadProfile() {
         if (!controllerConnected()) {
             showCustomAlert(translate('alert.deviceNotConnected'));
+            return;
+        }
+        if (isMonitorOnlyController()) {
+            showCustomAlert(translate('alert.monitorOnlyUnsupported'));
             return;
         }
 
@@ -2670,6 +2772,10 @@ document.addEventListener('DOMContentLoaded', () => {
     loadConfigBtn.addEventListener('click', () => loadConfigInput.click());
     loadConfigInput.addEventListener('change', handleLoadFromFile);
     firmwareUpdateBtn.addEventListener('click', () => {
+        if (isMonitorOnlyController()) {
+            showCustomAlert(translate('alert.monitorOnlyUnsupported'));
+            return;
+        }
         firmwareUpdateModal.style.display = 'flex';
         loadFirmwareCatalog();
     });
@@ -2763,6 +2869,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     keys.forEach(key => {
         key.addEventListener('click', (event) => {
+            if (isMonitorOnlyController()) {
+                return;
+            }
             const keyId = key.dataset.keyId;
             // If the key has no ID, it's decorative and non-configurable.
             if (!keyId) {
@@ -2781,7 +2890,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     profileSlots.forEach((slot, index) => {
-        slot.addEventListener('click', () => switchProfile(index));
+        slot.addEventListener('click', () => {
+            if (isMonitorOnlyController()) return;
+            switchProfile(index);
+        });
     });
 
     customAlertOkBtn.addEventListener('click', () => {

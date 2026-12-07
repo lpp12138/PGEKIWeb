@@ -462,6 +462,26 @@ body.mobile-device .usb-only-control {
     display: none !important;
 }
 
+body.monitor-only-controller #sidebar,
+body.monitor-only-controller #sidebar-toggle {
+    display: none;
+}
+
+body.monitor-only-controller .profiles {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+body.monitor-only-controller .key {
+    cursor: default;
+}
+
+body.monitor-only-controller .key:hover:not(.pressed),
+body.monitor-only-controller .key:active:not(.pressed) {
+    transform: none;
+    box-shadow: 0 4px var(--key-shadow);
+}
+
 body.mobile-device .connection-method-grid {
     grid-template-columns: minmax(0, 1fr);
 }
